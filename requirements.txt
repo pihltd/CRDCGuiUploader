@@ -1,0 +1,4 @@
+PyQt6
+boto3
+requests
+PyYAML

@@ -1,0 +1,12 @@
+2026-12-23 14:48:11,139 INFO Checked 1 of 3: NA06985.454.MOSAIK.SRP000033.2009_11.bam
+2026-12-23 14:48:11,148 INFO Checked 2 of 3: NA06985.454.MOSAIK.SRP000033.2009_11.bam.bai
+2026-12-23 14:48:11,162 INFO Checked 3 of 3: SRR008003.fastq.gz
+2026-12-23 14:48:11,405 INFO Created batch 4114765d-2170-4d2d-85ff-3a7ba8ab2114
+2026-12-23 14:48:12,595 DEBUG Checking submissions/7a4dabb5-6733-4998-9bab-1274f7acd993/file/NA06985.454.MOSAIK.SRP000033.2009_11.bam: An error occurred (403) when calling the HeadObject operation: Forbidden
+2026-12-23 14:48:12,595 INFO Uploading "NA06985.454.MOSAIK.SRP000033.2009_11.bam" (35.2 MB)
+2026-12-23 14:48:25,454 DEBUG Checking submissions/7a4dabb5-6733-4998-9bab-1274f7acd993/file/NA06985.454.MOSAIK.SRP000033.2009_11.bam.bai: An error occurred (403) when calling the HeadObject operation: Forbidden
+2026-12-23 14:48:25,455 INFO Uploading "NA06985.454.MOSAIK.SRP000033.2009_11.bam.bai" (3.0 MB)
+2026-12-23 14:48:26,546 DEBUG Checking submissions/7a4dabb5-6733-4998-9bab-1274f7acd993/file/SRR008003.fastq.gz: An error occurred (403) when calling the HeadObject operation: Forbidden
+2026-12-23 14:48:26,547 INFO Uploading "SRR008003.fastq.gz" (6.6 MB)
+2026-12-23 14:48:28,839 INFO Wrote the final manifest: /home/pihl/seqdata/manifest/ICDC_Data_Loading_Template_file_v2.1.0-final.tsv
+2026-12-23 14:48:29,075 INFO Uploading "ICDC_Data_Loading_Template_file_v2.1.0-final.tsv" (884 bytes)
