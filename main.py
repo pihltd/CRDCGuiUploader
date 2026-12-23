@@ -14,9 +14,9 @@ import sys
 
 from PyQt6.QtWidgets import QApplication
 
-from crdc_uploader.constants import WORK_DIR, log
-from crdc_uploader.helpers import time_stamp
-from crdc_uploader.main_window import MainWindow
+from src.constants import WORK_DIR, log
+from src.helpers import time_stamp
+from src.main_window import MainWindow
 
 
 def main():
