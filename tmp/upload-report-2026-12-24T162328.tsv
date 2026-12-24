@@ -1,0 +1,6 @@
+file_name	internal_file_name	fileID	file_size	md5sum	succeeded	skipped	errors
+NA06985.454.MOSAIK.SRP000033.2009_11.bam	NA06985.454.MOSAIK.SRP000033.2009_11.bam		36954007	4cbb372dc16fe5e73cd3e1184071d1bf	True	True	
+NA06985.454.MOSAIK.SRP000033.2009_11.bam.bai	NA06985.454.MOSAIK.SRP000033.2009_11.bam.bai		3193552	ae3a180de044b69d75c394e83fc7ed11	True	True	
+SRR008003.fastq.gz	SRR008003.fastq.gz		6890055	f685aa23becc3439e4b9a0f0b0566fe0	True	True	
+HG00592.final.cram	HG00592.final.cram		17238154617	cf454f8998c1968ef21892ba757b8da9	False	False	The upload was stopped.
+HG00592.final.cram.crai	HG00592.final.cram.crai		1401509	a215a026d4def0b316b2a13c94707b7c	False	False	The upload was stopped.

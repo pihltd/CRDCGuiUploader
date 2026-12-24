@@ -82,6 +82,24 @@ def test_upload_sends_owner_and_file_name(created, s3, tmp_path, monkeypatch):
                                  'ContentDisposition': 'attachment; filename="a.txt"'}
 
 
+def test_only_large_files_are_uploaded_in_parts(created, s3, tmp_path, small_parts):
+    path = tmp_path / 'a.txt'
+    for size, uploads_in_parts in ((99, 0), (100, 1)):
+        path.write_bytes(b'x' * size)
+        assert sum(upload(Storage(Hub()), path)) == size
+        assert len(s3.completed) == uploads_in_parts
+        assert s3.objects['b', 'k/a.txt'] == b'x' * size
+    assert s3.created == [{'Bucket': 'b', 'Key': 'k/a.txt', 'ACL': 'bucket-owner-full-control',
+                           'ContentDisposition': 'attachment; filename="a.txt"', 'ChecksumAlgorithm': 'CRC32'}]
+
+
+def test_progress_handlers_are_registered(created, s3):
+    Storage(Hub())
+    events = s3.meta.events
+    assert events.register_first.call_args.args == ('request-created.s3', storage.signal_not_transferring)
+    assert events.register_last.call_args.args == ('request-created.s3', storage.signal_transferring)
+
+
 def test_empty_file(created, s3, tmp_path):
     path = tmp_path / 'a.txt'
     path.touch()

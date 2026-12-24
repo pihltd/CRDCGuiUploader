@@ -10,6 +10,10 @@ S3_SCHEME = 's3://'
 ID_PREFIX = 'dg.4DFC/'
 INTERNAL_NAME = 'internal_file_name'
 MB = 1024 * 1024
+# Files of this size or larger are uploaded in parts, which can be resumed. More parts at
+# once can be faster on a fast connection, but can cause timeouts on a slow one.
+PART_SIZE = 16 * MB
+PARALLEL_PARTS = 5
 MAX_CREATE_BATCH_SIZE = 5 * MB
 MAX_UPDATE_BATCH_SIZE = 10 * MB
 API_TIMEOUT = (30, 600)  # seconds to connect, seconds to wait for an answer

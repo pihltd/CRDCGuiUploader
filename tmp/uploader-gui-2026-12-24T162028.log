@@ -1,0 +1,12 @@
+2026-12-24 16:20:47,288 INFO Checked 1 of 5: NA06985.454.MOSAIK.SRP000033.2009_11.bam
+2026-12-24 16:20:47,288 INFO Checked 2 of 5: NA06985.454.MOSAIK.SRP000033.2009_11.bam.bai
+2026-12-24 16:20:47,288 INFO Checked 3 of 5: SRR008003.fastq.gz
+2026-12-24 16:20:47,288 INFO Checked 4 of 5: HG00592.final.cram
+2026-12-24 16:20:47,288 INFO Checked 5 of 5: HG00592.final.cram.crai
+2026-12-24 16:20:47,705 INFO Created batch 4217d7ee-5df2-469c-928e-7ab8bc54fae9
+2026-12-24 16:20:49,129 INFO "NA06985.454.MOSAIK.SRP000033.2009_11.bam" is already in storage
+2026-12-24 16:20:49,199 INFO "NA06985.454.MOSAIK.SRP000033.2009_11.bam.bai" is already in storage
+2026-12-24 16:20:49,265 INFO "SRR008003.fastq.gz" is already in storage
+2026-12-24 16:20:49,335 DEBUG Checking submissions/7a4dabb5-6733-4998-9bab-1274f7acd993/file/HG00592.final.cram: An error occurred (403) when calling the HeadObject operation: Forbidden
+2026-12-24 16:20:49,335 INFO Uploading "HG00592.final.cram" (16.1 GB)
+2026-12-24 16:20:49,338 INFO Continuing an earlier upload: 656.0 MB of 16.1 GB is already in storage

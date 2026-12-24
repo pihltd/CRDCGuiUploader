@@ -363,6 +363,104 @@ def test_stop_while_checking(three, run, hub):
     assert outcome.job.md5_cache.entries == {}  # no checksum of half a file
 
 
+# ---------------------------------------------------------------------- resuming
+
+@pytest.fixture
+def large(project, small_parts):
+    project.add('large.bin', bytes(range(250)) * 4)  # ten parts
+    return project
+
+
+def stop_halfway(job, action, _name, part):
+    if action == 'Uploading' and part >= 550:
+        job.cancel()
+
+
+def test_next_run_continues_a_stopped_upload(large, run, s3):
+    assert run(stop_halfway).result.status == 'cancelled'
+    assert s3.sent_parts == [1, 2, 3, 4, 5]
+    s3.sent_parts.clear()
+    outcome = run()
+    assert outcome.result.status == 'success'
+    assert s3.sent_parts[:5] == [6, 7, 8, 9, 10]
+    assert s3.objects['hub', 'sub/data file/large.bin'] == (large.data / 'large.bin').read_bytes()
+    progress = [p for action, name, p in outcome.file_events if (action, name) == ('Uploading', 'large.bin')]
+    assert progress[:2] == [0, 500] and progress[-1] == 1000
+
+
+def test_resumed_part_does_not_count_as_speed(large, run):
+    run(stop_halfway)
+    timers = {}
+    run(lambda job, action, name, part: timers.setdefault((action, name), job.timer))
+    timer = timers['Uploading', 'large.bin']
+    assert (timer.size, timer.done, timer.sent) == (1000, 1000, 500)
+    assert timers['Uploading', 'files-final.tsv'] is not timer  # every file has its own
+
+
+def stop_and_discard(job, action, _name, part):
+    if action == 'Uploading' and part >= 550:
+        job.cancel(discard=True)
+
+
+def test_stop_and_discard(large, run, hub, s3):
+    outcome = run(stop_and_discard)
+    assert outcome.result.status == 'cancelled' and s3.multipart == {}
+    assert 'parts of 1 file(s) were deleted' in outcome.result.message
+    assert hub.results['batch1']['large.bin'][0] is False
+    s3.sent_parts.clear()
+    assert run().result.status == 'success'
+    assert s3.sent_parts[:10] == list(range(1, 11))  # from the beginning
+
+
+def test_stop_without_discarding_keeps_the_parts(large, run, s3):
+    run(stop_halfway)
+    assert len(s3.multipart['upload1']) == 5
+
+
+def test_discard_includes_files_that_failed_earlier(large, run, s3):
+    large.config['retries'] = 1
+    s3.part_errors[3] = [RuntimeError('network')]
+    large.add('next.bin', b'n' * 1000)
+    outcome = run(lambda job, action, name, part:
+                  (action, name) == ('Uploading', 'next.bin') and part >= 550 and job.cancel(discard=True))
+    assert 'parts of 2 file(s) were deleted' in outcome.result.message and s3.multipart == {}
+
+
+def test_discard_does_not_touch_finished_files(large, run, s3):
+    path = large.add('small.bin', b'small')
+    large.rows.reverse()  # the small file goes first
+    run(stop_and_discard)
+    assert s3.objects['hub', 'sub/data file/small.bin'] == path.read_bytes()
+
+
+def test_discard_is_refused(large, run, hub, s3):
+    s3.abort_error = s3_error('AccessDenied', 'AbortMultipartUpload')
+    outcome = run(stop_and_discard)
+    assert outcome.result.status == 'cancelled' and 'batch1' in hub.results
+    assert 'could not be deleted' in outcome.result.message and 'AccessDenied' in outcome.result.message
+    s3.sent_parts.clear()
+    run()
+    assert s3.sent_parts[:5] == [6, 7, 8, 9, 10]  # it can still be resumed
+
+
+def test_retry_continues_in_the_same_run(large, run, s3):
+    s3.part_errors[4] = [RuntimeError('network')]
+    assert run().result.status == 'success'
+    data_parts = s3.sent_parts[:10]
+    assert sorted(data_parts) == list(range(1, 11))  # every part was sent once
+    assert s3.objects['hub', 'sub/data file/large.bin'] == (large.data / 'large.bin').read_bytes()
+
+
+def test_changed_file_is_not_mixed_with_the_old_one(large, run, s3):
+    run(stop_halfway)
+    s3.sent_parts.clear()
+    large.rows.clear()
+    path = large.add('large.bin', b'z' * 1000)  # the same size
+    assert run().result.status == 'success'
+    assert s3.sent_parts[:10] == list(range(1, 11))
+    assert s3.objects['hub', 'sub/data file/large.bin'] == path.read_bytes()
+
+
 # ------------------------------------------------------------------- data in S3
 
 @pytest.fixture
@@ -400,6 +498,16 @@ def test_wrong_md5_in_s3_is_not_uploaded(in_s3, run, s3):
     assert outcome.result.status == 'partial' and outcome.counts[-1] == (2, 1, 3)
     assert 'has MD5' in errors(outcome)[0]
     assert ('hub', 'sub/data file/a.bin') not in s3.objects
+
+
+def test_resuming_with_data_from_s3(large, run, s3):
+    large.save()
+    s3.objects['mine', 'large.bin'] = (large.data / 'large.bin').read_bytes()
+    large.config['data'] = 's3://mine'
+    assert run(stop_halfway).result.status == 'cancelled'
+    s3.sent_parts.clear()
+    assert run().result.status == 'success'
+    assert s3.sent_parts[:5] == [6, 7, 8, 9, 10]
 
 
 def test_missing_file_in_s3(in_s3, run, hub, s3):

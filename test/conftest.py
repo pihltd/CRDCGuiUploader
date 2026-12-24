@@ -2,6 +2,8 @@
 import hashlib
 import os
 import re
+import threading
+from unittest.mock import MagicMock
 
 import pytest
 import yaml
@@ -9,7 +11,7 @@ from botocore.exceptions import ClientError
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')  # test the window without a screen
 
-from src import upload_job
+from src import multipart_upload, storage, upload_job
 from src.errors import UploaderError
 from src.settings import load_settings
 from src.storage import Storage
@@ -30,6 +32,14 @@ class FakeS3:
         self.uploads = []  # keys in the order they were uploaded
         self.errors = {}  # file name: list of exceptions to raise, one per attempt
         self.can_read_sizes = True
+        self.meta = MagicMock()
+        self.multipart = {}  # upload ID: {part number: bytes}
+        self.sent_parts = []
+        self.part_errors = {}  # part number: list of exceptions to raise, one per attempt
+        self.created = []  # arguments of each new multipart upload
+        self.completed = []
+        self.abort_error = None
+        self.lock = threading.Lock()
 
     def head_object(self, Bucket, Key):
         if not self.can_read_sizes:
@@ -48,6 +58,49 @@ class FakeS3:
             Callback(len(data[start:start + 100]))
         self.objects[bucket, key] = data
         self.uploads.append(key)
+
+    def create_multipart_upload(self, **kwargs):
+        self.created.append(kwargs)
+        upload_id = f'upload{len(self.created)}'
+        self.multipart[upload_id] = {}
+        return {'UploadId': upload_id}
+
+    def upload_part(self, Bucket, Key, UploadId, PartNumber, Body, ChecksumAlgorithm):
+        if UploadId not in self.multipart:
+            raise s3_error('NoSuchUpload', 'UploadPart')
+        Body.read()  # boto3 can read a part before sending it, to calculate its checksum
+        Body.seek(0)
+        Body.signal_transferring()
+        data = b''
+        while chunk := Body.read(10):
+            data += chunk
+        with self.lock:
+            if self.part_errors.get(PartNumber):
+                raise self.part_errors[PartNumber].pop(0)
+            self.sent_parts.append(PartNumber)
+            self.multipart[UploadId][PartNumber] = data
+        return {'ETag': f'"{md5(data)}"', 'ChecksumCRC32': f'crc{PartNumber}'}
+
+    def abort_multipart_upload(self, Bucket, Key, UploadId):
+        if self.abort_error:
+            raise self.abort_error
+        if self.multipart.pop(UploadId, None) is None:
+            raise s3_error('NoSuchUpload', 'AbortMultipartUpload')
+
+    def complete_multipart_upload(self, Bucket, Key, UploadId, MultipartUpload):
+        if UploadId not in self.multipart:
+            raise s3_error('NoSuchUpload', 'CompleteMultipartUpload')
+        stored = self.multipart[UploadId]
+        numbers = [p['PartNumber'] for p in MultipartUpload['Parts']]
+        assert numbers == sorted(numbers)
+        for part in MultipartUpload['Parts']:
+            assert part['ChecksumCRC32'] == f'crc{part["PartNumber"]}'
+            if part['ETag'] != f'"{md5(stored.get(part["PartNumber"], b""))}"':
+                raise s3_error('InvalidPart', 'CompleteMultipartUpload')
+        self.objects[Bucket, Key] = b''.join(stored[n] for n in numbers)
+        self.uploads.append(Key)
+        self.completed.append(UploadId)
+        del self.multipart[UploadId]
 
     def download_file(self, bucket, key, path, Callback):
         with open(path, 'wb') as f:
@@ -109,6 +162,14 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr('requests.post', no_network)
     monkeypatch.setattr('boto3.client', no_network)
+
+
+@pytest.fixture
+def small_parts(monkeypatch):
+    """Upload files of 100 bytes or more in parts of 100 bytes, one at a time."""
+    monkeypatch.setattr(multipart_upload, 'PART_SIZE', 100)
+    monkeypatch.setattr(multipart_upload, 'PARALLEL_PARTS', 1)
+    monkeypatch.setattr(storage, 'PART_SIZE', 100)
 
 
 @pytest.fixture

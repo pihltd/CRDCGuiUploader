@@ -6,7 +6,8 @@
 
 It reads the same YAML configuration files, manifests and archive manifests as the
 command line uploader (https://github.com/CBIIT/crdc-datahub-cli-uploader), but does
-not use any of its code. Logs, reports and the checksum cache go in ./tmp.
+not use any of its code. Logs, reports, the checksum cache and the records for resuming
+uploads go in ./tmp, so run it from the same folder every time.
 """
 import logging
 import os

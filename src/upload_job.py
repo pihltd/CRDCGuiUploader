@@ -19,9 +19,11 @@ from .file_item import FileItem, flat_name, is_file_id, name_problems
 from .heartbeat import Heartbeat
 from .helpers import readable_size, remove_file, time_stamp
 from .md5_cache import Md5Cache
+from .multipart_upload import discard_upload
 from .result import Result
 from .s3_tools import EXPIRED_CODES, explain, object_size, split_s3_url
 from .storage import Storage
+from .transfer_timer import TransferTimer
 from .tsv_files import final_name, read_tsv, write_tsv
 
 
@@ -41,13 +43,23 @@ class UploadJob:
         self.notes = []  # problems that don't stop the upload
         self.source = None  # S3 client for data that is already in S3
         self.download_dir = os.path.join(WORK_DIR, 'download', f'{time_stamp()}-{uuid.uuid4().hex[:6]}')
+        self.timer = None  # TransferTimer of the current file, which the window reads
+        self.storage = None  # set when uploading begins
         self._cancel = threading.Event()
+        self._discard = False
         self._last = None
 
     # ----------------------------------------------------- progress and stopping
 
-    def cancel(self):
+    def cancel(self, discard=False):
+        """Stop as soon as possible. discard also deletes the parts of unfinished files from
+        S3. Without it, they are kept and the next upload continues from there."""
+        self._discard = discard
         self._cancel.set()
+
+    @property
+    def has_started_uploading(self):
+        return self.storage is not None
 
     def check_cancelled(self):
         if self._cancel.is_set():
@@ -57,10 +69,12 @@ class UploadJob:
         """Start showing a file. Returns a function to call with each number of bytes done."""
         done = 0
         lock = threading.Lock()
+        timer = self.timer = TransferTimer(size)
 
-        def on_bytes(count):  # boto3 calls this from several threads at once
+        def on_bytes(count, jump=False):  # boto3 calls this from several threads at once
             nonlocal done
             self.check_cancelled()
+            timer.add(count, jump)
             with lock:
                 done += count  # negative when boto3 sends a part again
                 state = action, name, max(0, min(1000, done * 1000 // size)) if size else 1000
@@ -124,7 +138,7 @@ class UploadJob:
         cancelled = False
         stopped_by = None
         try:
-            storage = Storage(self.hub)
+            storage = self.storage = Storage(self.hub)
             with Heartbeat(self.hub, batch['_id'], config.get('heartbeat_interval') or 300):
                 self.upload_all(storage, batch)
                 if s.type == DATA_FILE and any(f.succeeded for f in self.files):
@@ -132,6 +146,8 @@ class UploadJob:
                     self.submit_manifest(storage, batch)
         except UploadCancelled:
             cancelled, stopped_by = True, 'The upload was stopped.'
+            if self._discard:
+                self.discard_unfinished(batch)
         except Exception as e:
             stopped_by = explain(e)[1]
             log.exception(f'The upload was stopped by an error: {stopped_by}')
@@ -410,10 +426,31 @@ class UploadJob:
                 log.info(f'"{item.name}" will be tried again. Attempts left: {attempts - 1}')
                 queue.append((item, attempts - 1))
 
+    @staticmethod
+    def storage_key(batch, item):
+        return f"{batch['filePrefix'].rstrip('/')}/{item.upload_name}"
+
+    def discard_unfinished(self, batch):
+        """Delete the parts of every file in this upload that isn't finished."""
+        discarded = 0
+        for item in self.files:
+            if item.succeeded or not self.storage:
+                continue
+            try:
+                discarded += discard_upload(self.storage.client, batch['bucketName'],
+                                            self.storage_key(batch, item), item.size, item.md5)
+            except Exception as e:
+                reason = explain(e)[1]
+                log.exception(f'The unfinished parts of "{item.name}" could not be deleted: {reason}')
+                self.notes.append(f'The unfinished parts of "{item.name}" could not be deleted from storage: '
+                                  f'{reason}')
+        if discarded:
+            self.notes.append(f'The unfinished parts of {discarded} file(s) were deleted from storage.')
+
     def upload_item(self, storage, batch, item, overwrite):
         """Upload one file. Returns False if it failed and trying again won't help."""
         bucket = batch['bucketName']
-        key = f"{batch['filePrefix'].rstrip('/')}/{item.upload_name}"
+        key = self.storage_key(batch, item)
         if not overwrite and object_size(storage.client, bucket, key) == item.size:
             log.info(f'"{item.name}" is already in storage')
             self.track('Already uploaded', item.name, 0)
@@ -431,7 +468,7 @@ class UploadJob:
                     return False
             log.info(f'Uploading "{item.name}" ({readable_size(item.size)})')
             storage.upload(item.path, bucket, key, item.size, re.split(r'[/\\]', item.name)[-1],
-                           self.track('Uploading', item.name, item.size))
+                           self.track('Uploading', item.name, item.size), item.md5)
             item.succeeded = True
             return True
         finally:
