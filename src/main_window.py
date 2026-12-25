@@ -27,18 +27,21 @@ class MainWindow(QMainWindow):
         self.stopping = False
         self.close_when_done = False
 
+        buttoncolor = '#B3CBD5'
+
         boldfont = QFont()
         boldfont.setBold(True)
 
         self.step1label = QLabel("Step 1: Select a configuration file downloaded from the Submission Portal")
         self.step1label.setFont(boldfont)
 
-        self.setWindowTitle('CRDC Data Hub Uploader')
+        self.setWindowTitle('CRDC Submission Portal Data File Uploader')
         self.resize(760, 720)
 
         
         
         self.choose_button = QPushButton('Choose configuration file…')
+        self.choose_button.setStyleSheet("background-color: #B3CBD5")
         self.choose_button.clicked.connect(self.choose_config)
         self.path_label = self.plain_label('No file chosen')
         top = QHBoxLayout()
@@ -64,9 +67,11 @@ class MainWindow(QMainWindow):
         self.step3label.setFont(boldfont)
 
         self.start_button = QPushButton('Start upload')
+        self.start_button.setStyleSheet("background-color: #B3CBD5")
         self.start_button.setEnabled(False)
         self.start_button.clicked.connect(self.start_upload)
         self.stop_button = QPushButton('Stop upload')
+        self.stop_button.setStyleSheet("background-color: #B3CBD5")
         self.stop_button.setEnabled(False)
         self.stop_button.clicked.connect(self.stop_upload)
         actions = QHBoxLayout()
@@ -95,7 +100,7 @@ class MainWindow(QMainWindow):
 
         self.errorlabel = QLabel("If there are errors, log files in the tmp directory may have information")
         self.errorlabel.setFont(boldfont)
-        
+
         self.log_view = QPlainTextEdit()
         self.log_view.setAccessibleName('Messages')
         self.log_view.setReadOnly(True)
@@ -104,6 +109,7 @@ class MainWindow(QMainWindow):
         QVBoxLayout(log_box).addWidget(self.log_view)
 
         self.exit_button = QPushButton('Exit')
+        self.exit_button.setStyleSheet("background-color: #B3CBD5")
         # close() leads to closeEvent, which asks first if an upload is running
         self.exit_button.clicked.connect(self.close)
         bottom = QHBoxLayout()
