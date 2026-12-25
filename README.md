@@ -18,7 +18,7 @@ If there is a need to stop the upload, clicking on the **'Stop upload'** button 
 
 ### Log files
 
-If there are problems with either the program or the upload, log files are stored in the **tmp** directory.  Please include these files if you report any problems to your Concierge or the [CRDC Helpdesk](mailto:NCICRDC@mail.nih.gov).
+If there are problems with either the program or the upload, log files are stored in the **tmp** directory.  Please include these files if you report any problems to your Concierge or the [CRDC Helpdesk](mailto:NCICRDC@mail.nih.gov?subject=Graphical%20Upload%Tool%Issue).
 
 
 ## WARNING
